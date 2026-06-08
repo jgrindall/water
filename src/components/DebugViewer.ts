@@ -3,6 +3,8 @@ import * as THREE from 'three'
 export class DebugViewer {
     private canvases: Map<string, HTMLCanvasElement> = new Map()
 
+    private static SIZE = 256
+
     public add(name: string, renderTarget: THREE.WebGLRenderTarget, renderer: THREE.WebGLRenderer) {
         // Create or reuse a canvas for this name
         if (!this.canvases.has(name)) {
@@ -42,8 +44,8 @@ export class DebugViewer {
         c.height = height
         c.style.cssText = `
             position: fixed;
-            width: 160px;
-            height: 160px;
+            width: ${DebugViewer.SIZE}px;
+            height: ${DebugViewer.SIZE}px;
             border: 1px solid lime;
             image-rendering: pixelated;
             z-index: 9999;

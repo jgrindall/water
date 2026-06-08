@@ -22,14 +22,5 @@ onMounted(() => {
 
 <style>
 
-
-#tray{
-    background-image:url('../assets/tray.png');
-}
-
-canvas{
-    background-image:url('../assets/tray.png');
-}
-
 </style>
 

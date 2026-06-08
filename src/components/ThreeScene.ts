@@ -1,262 +1,141 @@
-
-
 import * as THREE from 'three'
-//import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import vertexShader from "../shaders/vertex.glsl"
-import fragmentShader from "../shaders/fragment.glsl"
-import displayVertexShader from "../shaders/display.vert.glsl"
-import displayFragmentShader from "../shaders/display.frag.glsl"
 //@ts-ignore
-import { DragControls } from 'three/examples/jsm/controls/DragControls'
-import {DebugViewer} from "./DebugViewer"
-//import {throttle} from 'lodash'
-
+import { DragControls }   from 'three/examples/jsm/controls/DragControls'
 //@ts-ignore
-import Stats from 'three/examples/jsm/libs/stats.module'
+import { GLTFLoader }     from 'three/examples/jsm/loaders/GLTFLoader'
+//@ts-ignore
+import { KTX2Loader }     from 'three/examples/jsm/loaders/KTX2Loader'
+//@ts-ignore
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module'
+//@ts-ignore
+import Stats              from 'three/examples/jsm/libs/stats.module'
+import { PingPongFluidMaterial } from './PingPongFluidMaterial'
 
-const SIM_SIZE = 128;
-
-const getBufferTexture = (width: number, height: number) => {
-    return new THREE.WebGLRenderTarget(width, height, {
-        minFilter: THREE.LinearFilter,
-        magFilter: THREE.LinearFilter,
-        format: THREE.RGBAFormat,
-        type: THREE.HalfFloatType
-    });
-}
-
-type Uniforms = {
-    uCurrent:    {
-        value: THREE.Texture 
-    },
-    uPrevious:   { value: THREE.Texture },
-    uMousePos:   { value: THREE.Vector2 },
-    uMouseDown:  { value: number },
-    uResolution: { value: THREE.Vector2 },
-    uTime:       { value: number }
-}
-
-type DisplayUniforms = {
-    uTexture:           { value: THREE.Texture },
-    uResolution:        { value: THREE.Vector2 },
-    uDisplacementScale: { value: number },
-    uTime:              { value: number }
-}
+const SIM_SIZE = 128
 
 export class ThreeScene {
-    private mainScene: THREE.Scene
-    private mainCamera: THREE.PerspectiveCamera
+    private mainScene:        THREE.Scene
+    private mainCamera:       THREE.PerspectiveCamera
+    private renderer:         THREE.WebGLRenderer
+    private waterMesh:        THREE.Mesh
+    private waterMaterial:    PingPongFluidMaterial
+    private refractionTarget: THREE.WebGLRenderTarget
+    private raycaster:        THREE.Raycaster
+    private timer:            THREE.Timer
+    private ndcMouse  = new THREE.Vector2()
+    private mousePos  = new THREE.Vector2()
+    private mouseDown = 0
+    private stats: any
 
-    private orthoCamera: THREE.OrthographicCamera
-    private orthoScene: THREE.Scene
-
-    private renderer: THREE.WebGLRenderer
-    //private controls: OrbitControls
-    private plane: THREE.Mesh
-    private displayMesh: THREE.Mesh
-    private displayMaterial: THREE.ShaderMaterial
-    private raycaster: THREE.Raycaster
-    private ndcMouse: THREE.Vector2
-    private timer: THREE.Timer
-    private canvas: HTMLCanvasElement;
-    private buffers: THREE.WebGLRenderTarget[]
-    private writeIdx: number = 0
-    private debugViewer: DebugViewer = new DebugViewer()
-    private stats: Stats = Stats()
-    private mesh: THREE.Mesh
-
-
-    private mouse: {
-        pos: THREE.Vector2,
-        down: number // actually 0/1
-    } = {
-        pos: new THREE.Vector2(0, 0),
-        down: 0
-    }
-    private uniforms: Uniforms
-    private displayUniforms: DisplayUniforms;
+    floatingObjects: THREE.Mesh[] = []
 
     constructor(canvas: HTMLCanvasElement) {
-
+        this.stats = new Stats()
         document.body.appendChild(this.stats.dom)
 
-        this.canvas = canvas;
-
-        this.buffers = [
-            getBufferTexture(SIM_SIZE, SIM_SIZE),
-            getBufferTexture(SIM_SIZE, SIM_SIZE),
-            getBufferTexture(SIM_SIZE, SIM_SIZE),
-        ];
-
-        this.mainScene = new THREE.Scene()
-
-        this.mainCamera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000)
-        this.mainCamera.position.z = 2
-
-        this.orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10)
-        this.orthoCamera.position.z = 1
-
-        this.orthoScene = new THREE.Scene()
-
-        this.renderer = new THREE.WebGLRenderer({
-            canvas: this.canvas,
-            antialias: true,
-            alpha: true
-        })
+        this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true })
         this.renderer.setClearColor(0x000000, 0)
-
         this.renderer.setSize(window.innerWidth, window.innerHeight)
+        this.renderer.setAnimationLoop(this.animate.bind(this))
 
-        //const animateThrottled = throttle(this.animate.bind(this), 500)
-        const animateThrottled = this.animate.bind(this);
+        this.mainScene  = new THREE.Scene()
+        this.mainCamera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000)
+        this.mainCamera.position.set(0, 1.25, 1.25)
+        this.mainCamera.lookAt(0, 0, 0)
 
-        this.renderer.setAnimationLoop(animateThrottled)
+        // Water
+        this.waterMaterial = new PingPongFluidMaterial(SIM_SIZE)
+        this.waterMaterial.init(this.renderer)
 
-        //this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+        const surface = new THREE.TextureLoader().load('/assets/foam.png')
+        surface.wrapS = surface.wrapT = THREE.RepeatWrapping
+        this.waterMaterial.uniforms.uSurface.value = surface
 
-        const geometry = new THREE.PlaneGeometry(2, 2);
-
-        this.uniforms = {
-            uCurrent:    { value: this.buffers[1].texture },
-            uPrevious:   { value: this.buffers[0].texture },
-            uMousePos:   { value: this.mouse.pos },
-            uMouseDown:  { value: this.mouse.down },
-            uResolution: { value: new THREE.Vector2(SIM_SIZE, SIM_SIZE) },
-            uTime:       { value: 0 }
-        }
-
-        // Initialise all three buffers to neutral water (0.5 = no displacement).
-        const savedColor = new THREE.Color()
-        this.renderer.getClearColor(savedColor)
-        const savedAlpha = this.renderer.getClearAlpha()
-        this.renderer.setClearColor(new THREE.Color(0.5, 0.5, 0.5), 1.0)
-        for (const buf of this.buffers) {
-            this.renderer.setRenderTarget(buf)
-            this.renderer.clear()
-        }
-        this.renderer.setRenderTarget(null)
-        this.renderer.setClearColor(savedColor, savedAlpha)
-
-        this.displayUniforms = {
-            uTexture:           {
-                value: this.buffers[2].texture 
-            },
-            uResolution:        {
-                value: new THREE.Vector2(SIM_SIZE, SIM_SIZE)
-            },
-            uDisplacementScale: { 
-                value: 0.35 
-            },
-            uTime:              {
-                value: 0 
-            }
-        }
-
-        const shaderMaterial = new THREE.ShaderMaterial({
-            vertexShader: vertexShader,
-            fragmentShader: fragmentShader,
-            uniforms: this.uniforms
-        });
-
-        this.plane = new THREE.Mesh(geometry, shaderMaterial)
-        this.orthoScene.add(this.plane)
-
-        const displayGeo = new THREE.PlaneGeometry(2, 2, 128, 128)
-        
-        this.displayMaterial = new THREE.ShaderMaterial({
-            vertexShader: displayVertexShader,
-            fragmentShader: displayFragmentShader,
-            uniforms: this.displayUniforms
+        this.refractionTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+            minFilter: THREE.LinearFilter,
+            magFilter: THREE.LinearFilter,
         })
-        this.displayMesh = new THREE.Mesh(displayGeo, this.displayMaterial)
-        this.displayMesh.rotation.x = -Math.PI / 6
-        this.mainScene.add(this.displayMesh)
+        this.waterMaterial.uniforms.uRefraction.value = this.refractionTarget.texture
+
+        this.waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 128, 128), this.waterMaterial)
+        this.waterMesh.rotation.x = -Math.PI / 2
+        this.mainScene.add(this.waterMesh)
+
+        // Lights
+        const dirLight = new THREE.DirectionalLight(0xffffff, 2)
+        dirLight.position.set(5, 5, 5)
+        this.mainScene.add(dirLight)
+        this.mainScene.add(new THREE.AmbientLight(0xffffff, 0.333))
+
+        // Floating objects
+        const sphere = new THREE.Mesh(
+            new THREE.SphereGeometry(0.2, 32, 32),
+            new THREE.MeshStandardMaterial({ color: 0x990044 })
+        )
+        sphere.position.set(0, 0.5, 0)
+
+        const cone = new THREE.Mesh(
+            new THREE.ConeGeometry(0.2, 0.5, 32),
+            new THREE.MeshStandardMaterial({ color: 0x009900 })
+        )
+        cone.position.set(0.5, 0.6, 0)
+
+        this.floatingObjects = [sphere, cone]
+        this.floatingObjects.forEach(m => this.mainScene.add(m))
+
+        // Tank
+        const ktx2 = new KTX2Loader().setTranscoderPath('/').detectSupport(this.renderer)
+        new GLTFLoader()
+            .setKTX2Loader(ktx2)
+            .setMeshoptDecoder(MeshoptDecoder)
+            .load('/assets/tank.glb', (gltf: any) => {
+                gltf.scene.scale.set(1.1, 1.1, 1.1)
+                gltf.scene.position.set(0, -0.1, 0)
+                this.mainScene.add(gltf.scene)
+            })
+
+        new DragControls(this.floatingObjects, this.mainCamera, this.renderer.domElement)
 
         this.raycaster = new THREE.Raycaster()
-        this.ndcMouse = new THREE.Vector2()
+        this.timer     = new THREE.Timer()
 
-        const light = new THREE.DirectionalLight(0xffffff, 2)
-        light.position.set(5, 5, 5)
-        this.mainScene.add(light)
-
-        const light2 = new THREE.AmbientLight(0xffffff, 0.333)
-        this.mainScene.add(light2)
-
-        this.timer = new THREE.Timer()
-
-        this.mesh = new THREE.Mesh(
-            new THREE.SphereGeometry(0.1, 32, 32),
-            new THREE.MeshStandardMaterial({
-                color: 0x339900
-            })
-        )
-        this.mesh.position.set(0, 1, 0)
-        this.mainScene.add(this.mesh)
-
-        const controls = new DragControls([this.mesh], this.mainCamera, this.renderer.domElement)
-
-        this.addListeners()
+        window.addEventListener('resize',    this.onWindowResize.bind(this))
+        window.addEventListener('mousemove', (e) => {
+            this.ndcMouse.x =  (e.clientX / window.innerWidth)  * 2 - 1
+            this.ndcMouse.y = -(e.clientY / window.innerHeight) * 2 + 1
+        })
+        window.addEventListener('mousedown', () => { this.mouseDown = 1 })
+        window.addEventListener('mouseup',   () => { this.mouseDown = 0 })
     }
 
-    private addListeners() : void{
-        window.addEventListener('resize', this.onWindowResize.bind(this), false)
-
-        window.addEventListener('mousemove', (event) => {
-            this.ndcMouse.x = (event.clientX / window.innerWidth) * 2 - 1
-            this.ndcMouse.y = -(event.clientY / window.innerHeight) * 2 + 1
-        })
-
-        window.addEventListener('mousedown', () => {
-            this.mouse.down = 1;
-        })
-        window.addEventListener('mouseup',   () => {
-            this.mouse.down = 0;
-        })
-    }
-
-    private animate() : void{
-
+    private animate(): void {
         this.stats.update()
-
-        // Three-buffer rotation: writeIdx is the target, the two slots behind it are history
-        const curIdx  = (this.writeIdx + 2) % 3  // h(t-1) — most recent output
-        const prevIdx = (this.writeIdx + 1) % 3  // h(t-2) — frame before that
-
         this.timer.update()
+        const t = this.timer.getElapsed()
 
-        // Raycast against the tilted display mesh to get UV at mouse hit
+        // Mouse → UV on water surface
         this.raycaster.setFromCamera(this.ndcMouse, this.mainCamera)
-        const hits = this.raycaster.intersectObject(this.displayMesh)
-        if (hits.length > 0 && hits[0].uv) {
-            this.mouse.pos.copy(hits[0].uv)
-        }
+        const hits = this.raycaster.intersectObject(this.waterMesh)
+        if (hits.length > 0 && hits[0].uv) this.mousePos.copy(hits[0].uv)
+        this.waterMaterial.setMouse(this.mousePos.x, this.mousePos.y, this.mouseDown)
 
-        this.uniforms.uCurrent.value   = this.buffers[curIdx].texture
-        this.uniforms.uPrevious.value  = this.buffers[prevIdx].texture
-        this.uniforms.uMousePos.value  = this.mouse.pos
-        this.uniforms.uMouseDown.value = this.mouse.down
-        this.uniforms.uTime.value      = this.timer.getElapsed()
+        this.waterMaterial.tick(this.renderer, t)
 
-        // Simulation pass: read cur + prev, write new frame to writeIdx
-        this.renderer.setRenderTarget(this.buffers[this.writeIdx])
-        this.renderer.render(this.orthoScene, this.orthoCamera)
+        // Refraction pass — scene without water
+        this.waterMesh.visible = false
+        this.renderer.setRenderTarget(this.refractionTarget)
+        this.renderer.render(this.mainScene, this.mainCamera)
+        this.waterMesh.visible = true
 
-        // Display pass: show the freshly written frame
-        this.displayUniforms.uTexture.value = this.buffers[this.writeIdx].texture
-        this.displayUniforms.uTime.value    = this.timer.getElapsed()
+        // Final render
         this.renderer.setRenderTarget(null)
         this.renderer.render(this.mainScene, this.mainCamera)
-
-        this.writeIdx = (this.writeIdx + 1) % 3
-
-        //this.debugViewer.add("bufferTexture1", this.bufferTexture1, this.renderer)
-        //this.debugViewer.add("bufferTexture2", this.bufferTexture2, this.renderer)
     }
 
-    onWindowResize() {
+    private onWindowResize(): void {
         this.mainCamera.aspect = window.innerWidth / window.innerHeight
         this.mainCamera.updateProjectionMatrix()
         this.renderer.setSize(window.innerWidth, window.innerHeight)
+        this.refractionTarget.setSize(window.innerWidth, window.innerHeight)
     }
 }
-

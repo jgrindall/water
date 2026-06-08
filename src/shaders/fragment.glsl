@@ -1,10 +1,17 @@
-uniform sampler2D uCurrent;   // h(t-1) — most recently written frame
-uniform sampler2D uPrevious;  // h(t-2) — frame before that
+uniform sampler2D uCurrent;
+uniform sampler2D uPrevious;
 uniform vec2 uMousePos;
 uniform float uMouseDown;
 uniform vec2 uResolution;
 uniform float uTime;
+uniform vec3 uObjSplashes[4]; // xy = UV pos, z = strength
+uniform int uObjSplashCount;
 varying vec2 vUv;
+
+float getWind(vec2 uv) {
+    return sin(uv.x * 12.0 + uTime * 2.2) * 0.0005
+         + sin(uv.y *  9.0 + uTime * 1.8) * 0.0004;
+}
 
 void main() {
     // One-pixel step in UV space for sampling cardinal neighbours
@@ -21,18 +28,29 @@ void main() {
     float left   = texture2D(uCurrent, vUv + vec2(-px.x,  0.0 )).r;
 
     // Discrete 2-D wave equation: h(t+1) = 2·h(t) - h(t-1) + c²·∇²h(t)
-    // c² = 0.5 keeps the simulation stable (blows up above 0.5 in 2D)
+    
+    // c² < 0.5 for stability
+    float c = 0.5;
     float laplacian = top + right + bottom + left - 4.0 * cur;
     float h = 2.0 * cur - prev + 0.5 * laplacian;
 
     // Attenuate: nudge h back toward neutral (0.5) each frame to drain energy
-    h = (h - 0.5) * 0.985 + 0.5;
+    h = (h - 0.5) * 0.975 + 0.5;
+
+    // Wind: two additive sines that each oscillate clearly around 0
+    h += getWind(vUv);
 
     // Oscillating brush: drives a ripple rather than just lifting the surface
     if (uMouseDown > 0.0) {
         float dist = length(vUv - uMousePos);
         float osc  = sin(uTime * 10.0) * 0.005;
         h += smoothstep(0.05 + osc, 0.0, dist * 2.5);
+    }
+
+    for (int i = 0; i < 4; i++) {
+        if (i >= uObjSplashCount) break;
+        float d = length(vUv - uObjSplashes[i].xy);
+        h += smoothstep(0.05, 0.0, d) * uObjSplashes[i].z;
     }
 
     h = clamp(h, 0.0, 1.0);
