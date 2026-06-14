@@ -12,9 +12,10 @@ import {ThreeScene} from './ThreeScene'
 
 const canvas = ref<HTMLCanvasElement>()
 
-onMounted(() => {
+onMounted(async () => {
     if (canvas.value) {
-        new ThreeScene(canvas.value)
+        const scene = new ThreeScene(canvas.value)
+        await scene.initPhysics()
     }
 })
 
