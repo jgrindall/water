@@ -3,7 +3,8 @@
     "allow": [
       "Bash(xargs cat -n)",
       "Bash(xargs ls)",
-      "Bash(npx tsc *)"
+      "Bash(npx tsc *)",
+      "Bash(npm install *)"
     ]
   }
 }
