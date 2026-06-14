@@ -1,36 +1,34 @@
 import * as THREE from 'three'
 //@ts-ignore
-import { GLTFLoader }     from 'three/examples/jsm/loaders/GLTFLoader'
+import { OrbitControls }   from 'three/examples/jsm/controls/OrbitControls'
 //@ts-ignore
-import { KTX2Loader }     from 'three/examples/jsm/loaders/KTX2Loader'
-//@ts-ignore
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module'
-//@ts-ignore
-import Stats              from 'three/examples/jsm/libs/stats.module'
-import { PingPongFluidMaterial } from './PingPongFluidMaterial'
-import { PhysicsWorld }          from './PhysicsWorld'
-
-const SIM_SIZE = 128
+import Stats               from 'three/examples/jsm/libs/stats.module'
+import * as dat            from 'dat.gui'
+import { watch }           from 'vue'
+import { PhysicsWorld }    from './PhysicsWorld'
+import { FoamPass, FOAM_LAYER } from './FoamPass'
+import { WaterSurface }    from './WaterSurface'
+import { Tank }            from './Tank'
+import type { useUiStore } from '../stores/ui'
 
 export class ThreeScene {
-    private mainScene:        THREE.Scene
-    private mainCamera:       THREE.PerspectiveCamera
-    private renderer:         THREE.WebGLRenderer
-    private waterMesh:        THREE.Mesh
-    private waterMaterial:    PingPongFluidMaterial
-    private refractionTarget: THREE.WebGLRenderTarget
-    private raycaster:        THREE.Raycaster
-    private timer:            THREE.Timer
+    private renderer:  THREE.WebGLRenderer
+    private scene:     THREE.Scene
+    private camera:    THREE.PerspectiveCamera
+    private raycaster: THREE.Raycaster
+    private timer:     THREE.Timer
+    private stats:     any
+    private gui:       dat.GUI
+
+    private water:    WaterSurface
+    private foam:     FoamPass
+    private physics:  PhysicsWorld | null = null
+    private orbit:    InstanceType<typeof OrbitControls> | null = null
+
     private ndcMouse  = new THREE.Vector2()
-    private mousePos  = new THREE.Vector2()
     private mouseDown = 0
-    private stats: any
-    private physics: PhysicsWorld | null = null
 
-    // All meshes that sit on the water - used later for the foam depth pass
-    floatingObjects: THREE.Mesh[] = []
-
-    constructor(canvas: HTMLCanvasElement) {
+    constructor(canvas: HTMLCanvasElement, ui: ReturnType<typeof useUiStore>) {
         this.stats = new Stats()
         document.body.appendChild(this.stats.dom)
 
@@ -39,66 +37,40 @@ export class ThreeScene {
         this.renderer.setSize(window.innerWidth, window.innerHeight)
         this.renderer.setAnimationLoop(this.animate.bind(this))
 
-        this.mainScene  = new THREE.Scene()
-        this.mainCamera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000)
-        this.mainCamera.position.set(0, 1.25, 1.25)
-        this.mainCamera.lookAt(0, 0, 0)
+        this.scene  = new THREE.Scene()
+        this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000)
+        this.camera.position.set(0, 1.2, 1.25)
+        this.camera.lookAt(0, 0, 0)
 
-        // Water
-        this.waterMaterial = new PingPongFluidMaterial(SIM_SIZE)
-        this.waterMaterial.init(this.renderer)
+        this.orbit = new OrbitControls(this.camera, canvas)
+        this.orbit.enabled = false
+        watch(() => ui.orbitEnabled, (v) => { this.orbit!.enabled = v })
+        watch(() => ui.dropRequest,  () => { this.dropObject() })
 
-        const surface = new THREE.TextureLoader().load('/assets/foam.png')
-        surface.wrapS = surface.wrapT = THREE.RepeatWrapping
-        this.waterMaterial.uniforms.uSurface.value = surface
+        this.gui = new dat.GUI()
+        const cam = this.gui.addFolder('Camera')
+        cam.add(this.camera.position, 'x', -5, 5, 0.01).onChange(() => this.camera.lookAt(0, 0, 0))
+        cam.add(this.camera.position, 'y', -5, 5, 0.01).onChange(() => this.camera.lookAt(0, 0, 0))
+        cam.add(this.camera.position, 'z', -5, 5, 0.01).onChange(() => this.camera.lookAt(0, 0, 0))
+        cam.open()
 
-        this.refractionTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
-            minFilter: THREE.LinearFilter,
-            magFilter: THREE.LinearFilter,
-        })
-        this.waterMaterial.uniforms.uRefraction.value = this.refractionTarget.texture
-
-        this.waterMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2, 128, 128), this.waterMaterial)
-        this.waterMesh.rotation.x = -Math.PI / 2
-        this.mainScene.add(this.waterMesh)
-
-        // Lights
         const dirLight = new THREE.DirectionalLight(0xffffff, 2)
         dirLight.position.set(5, 5, 5)
-        this.mainScene.add(dirLight)
-        this.mainScene.add(new THREE.AmbientLight(0xffffff, 0.333))
+        this.scene.add(dirLight)
+        this.scene.add(new THREE.AmbientLight(0xffffff, 0.333))
 
-        // Initial floating objects - registered with physics in initPhysics()
-        const sphere = new THREE.Mesh(
-            new THREE.SphereGeometry(0.2, 32, 32),
-            new THREE.MeshStandardMaterial({ color: 0x990044 })
-        )
-        sphere.position.set(0, 1.0, 0)
+        this.water = new WaterSurface(this.renderer)
+        this.scene.add(this.water.mesh)
 
-        const cone = new THREE.Mesh(
-            new THREE.ConeGeometry(0.2, 0.5, 32),
-            new THREE.MeshStandardMaterial({ color: 0x009900 })
-        )
-        cone.position.set(0.5, 1.2, 0)
+        this.foam = new FoamPass()
+        this.water.setFoamMask(this.foam.texture)
 
-        this.floatingObjects = [sphere, cone]
-        this.floatingObjects.forEach(m => this.mainScene.add(m))
-
-        // Tank
-        const ktx2 = new KTX2Loader().setTranscoderPath('/').detectSupport(this.renderer)
-        new GLTFLoader()
-            .setKTX2Loader(ktx2)
-            .setMeshoptDecoder(MeshoptDecoder)
-            .load('/assets/tank.glb', (gltf: any) => {
-                gltf.scene.scale.set(1.1, 1.1, 1.1)
-                gltf.scene.position.set(0, -0.1, 0)
-                this.mainScene.add(gltf.scene)
-            })
+        this.spawnInitialObjects()
 
         this.raycaster = new THREE.Raycaster()
         this.timer     = new THREE.Timer()
 
-        window.addEventListener('resize',    this.onWindowResize.bind(this))
+        window.addEventListener('resize',    this.onResize.bind(this))
         window.addEventListener('mousemove', (e) => {
             this.ndcMouse.x =  (e.clientX / window.innerWidth)  * 2 - 1
             this.ndcMouse.y = -(e.clientY / window.innerHeight) * 2 + 1
@@ -108,34 +80,67 @@ export class ThreeScene {
         window.addEventListener('click',     this.onCanvasClick.bind(this))
     }
 
-    // Must be called once after construction - initialises the Rapier WASM module
     async initPhysics(): Promise<void> {
         this.physics = await PhysicsWorld.create()
-        this.physics.addSphere(this.floatingObjects[0] as THREE.Mesh, 0.2)
-        this.physics.addCone(this.floatingObjects[1] as THREE.Mesh, 0.25, 0.2)
+
+        new Tank(this.scene, this.renderer, this.physics, this.gui)
+
+        const [sphere, cone] = this.scene.children.filter(c => c.userData.isFloating) as THREE.Mesh[]
+        if (sphere) this.physics.addSphere(sphere, 0.2)
+        if (cone)   this.physics.addCone(cone, 0.25, 0.2)
     }
 
-    // Click anywhere on the water to drop a new sphere from above that point
+    private spawnInitialObjects(): void {
+        const sphere = this.makeMesh(false, 0x990044)
+        sphere.position.set(0, 1.0, 0)
+        this.addToScene(sphere)
+
+        const cone = this.makeMesh(true, 0x009900)
+        cone.position.set(0.5, 1.2, 0)
+        this.addToScene(cone)
+    }
+
+    private dropObject(): void {
+        if (!this.physics) return
+        const isCone = Math.random() < 0.5
+        const mesh   = this.makeMesh(isCone, Math.random() * 0xffffff)
+        mesh.position.set((Math.random() - 0.5) * 0.8, 1.5, (Math.random() - 0.5) * 0.8)
+        this.addToScene(mesh)
+        if (isCone) this.physics.addCone(mesh, 0.25, 0.2)
+        else        this.physics.addSphere(mesh, 0.2)
+    }
+
+    private makeMesh(isCone: boolean, color: number): THREE.Mesh {
+        return new THREE.Mesh(
+            isCone
+                ? new THREE.ConeGeometry(0.2, 0.5, 32)
+                : new THREE.SphereGeometry(0.2, 32, 32),
+            new THREE.MeshStandardMaterial({ color })
+        )
+    }
+
+    private addToScene(mesh: THREE.Mesh): void {
+        mesh.layers.enable(FOAM_LAYER)
+        mesh.userData.isFloating = true
+        this.scene.add(mesh)
+    }
+
     private onCanvasClick(e: MouseEvent): void {
         if (!this.physics) return
-
         const ndc = new THREE.Vector2(
              (e.clientX / window.innerWidth)  * 2 - 1,
             -(e.clientY / window.innerHeight) * 2 + 1
         )
-        this.raycaster.setFromCamera(ndc, this.mainCamera)
-        const hits = this.raycaster.intersectObject(this.waterMesh)
+        this.raycaster.setFromCamera(ndc, this.camera)
+        const hits = this.raycaster.intersectObject(this.water.mesh)
         if (hits.length === 0) return
 
-        const p = hits[0].point
-        const mesh = new THREE.Mesh(
-            new THREE.SphereGeometry(0.2, 32, 32),
-            new THREE.MeshStandardMaterial({ color: Math.random() * 0xffffff })
-        )
-        mesh.position.set(p.x, 1.5, p.z)
-        this.mainScene.add(mesh)
-        this.floatingObjects.push(mesh)
-        this.physics.addSphere(mesh, 0.2)
+        const isCone = Math.random() < 0.5
+        const mesh   = this.makeMesh(isCone, Math.random() * 0xffffff)
+        mesh.position.set(hits[0].point.x, 1.5, hits[0].point.z)
+        this.addToScene(mesh)
+        if (isCone) this.physics.addCone(mesh, 0.25, 0.2)
+        else        this.physics.addSphere(mesh, 0.2)
     }
 
     private animate(): void {
@@ -144,30 +149,20 @@ export class ThreeScene {
         const t = this.timer.getElapsed()
 
         this.physics?.step()
+        this.orbit?.update()
+        this.water.setMouse(this.ndcMouse, this.raycaster, this.camera, this.mouseDown)
+        this.water.tick(this.renderer, t)
+        this.foam.render(this.scene, this.renderer)
+        this.water.renderRefraction(this.scene, this.camera, this.renderer)
 
-        // Mouse -> UV on water surface
-        this.raycaster.setFromCamera(this.ndcMouse, this.mainCamera)
-        const hits = this.raycaster.intersectObject(this.waterMesh)
-        if (hits.length > 0 && hits[0].uv) this.mousePos.copy(hits[0].uv)
-        this.waterMaterial.setMouse(this.mousePos.x, this.mousePos.y, this.mouseDown)
-
-        this.waterMaterial.tick(this.renderer, t)
-
-        // Refraction pass - scene without water
-        this.waterMesh.visible = false
-        this.renderer.setRenderTarget(this.refractionTarget)
-        this.renderer.render(this.mainScene, this.mainCamera)
-        this.waterMesh.visible = true
-
-        // Final render
         this.renderer.setRenderTarget(null)
-        this.renderer.render(this.mainScene, this.mainCamera)
+        this.renderer.render(this.scene, this.camera)
     }
 
-    private onWindowResize(): void {
-        this.mainCamera.aspect = window.innerWidth / window.innerHeight
-        this.mainCamera.updateProjectionMatrix()
+    private onResize(): void {
+        this.camera.aspect = window.innerWidth / window.innerHeight
+        this.camera.updateProjectionMatrix()
         this.renderer.setSize(window.innerWidth, window.innerHeight)
-        this.refractionTarget.setSize(window.innerWidth, window.innerHeight)
+        this.water.onResize()
     }
 }

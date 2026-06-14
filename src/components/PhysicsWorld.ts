@@ -1,14 +1,15 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 
-type TrackedBody = {
+type MeshBodyPair = {
+    mesh: THREE.Mesh,
     body: RAPIER.RigidBody
-    mesh: THREE.Mesh
 }
 
 export class PhysicsWorld {
+
     private world: RAPIER.World
-    private tracked: TrackedBody[] = []
+    private _meshBodyPairs: MeshBodyPair[] = []
 
     static async create(): Promise<PhysicsWorld> {
         await RAPIER.init()
@@ -16,49 +17,75 @@ export class PhysicsWorld {
     }
 
     private constructor() {
-        this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
-
-        // Static ground at y = 0 (water surface). Top face lands exactly at y = 0.
-        const ground = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed().setTranslation(0, -0.05, 0))
-        this.world.createCollider(RAPIER.ColliderDesc.cuboid(10, 0.05, 10), ground)
+        const GRAVITY = 8;
+        this.world = new RAPIER.World({
+            x: 0,
+            y: -GRAVITY,
+            z: 0
+        })
     }
 
-    addSphere(mesh: THREE.Mesh, radius: number): void {
-        const p = mesh.position
-        const body = this.world.createRigidBody(
-            RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z)
-        )
-        this.world.createCollider(
-            RAPIER.ColliderDesc.ball(radius).setRestitution(0.2).setFriction(0.8),
-            body
-        )
-        this.tracked.push({ body, mesh })
+    /**
+     * Add a static cuboid to the physics world.
+     * Used for the tank walls and floor.
+     */
+    public addStaticCuboid(position: THREE.Vector3Like, hx: number, hy: number, hz: number): void {
+        const rigidBodyDesc = RAPIER.RigidBodyDesc.fixed();
+        rigidBodyDesc.setTranslation(position.x, position.y, position.z);
+
+        const rigidBody = this.world.createRigidBody(rigidBodyDesc)
+        const colliderDesc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
+        this.world.createCollider(colliderDesc, rigidBody)
     }
 
-    addCone(mesh: THREE.Mesh, halfHeight: number, radius: number): void {
-        const p = mesh.position
-        const body = this.world.createRigidBody(
-            RAPIER.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z)
-        )
-        this.world.createCollider(
-            RAPIER.ColliderDesc.cone(halfHeight, radius).setRestitution(0.1).setFriction(0.9),
-            body
-        )
-        this.tracked.push({ body, mesh })
+    private makeBody(mesh: THREE.Mesh): RAPIER.RigidBody {
+        const position = mesh.position;
+
+        const rigidBodyDesc = RAPIER.RigidBodyDesc.dynamic()
+            .setTranslation(position.x, position.y, position.z);
+        return this.world.createRigidBody(rigidBodyDesc);
     }
 
-    // Returns the list of tracked bodies for external use (e.g. splash detection)
-    get bodies(): TrackedBody[] {
-        return this.tracked
+    public addSphere(mesh: THREE.Mesh, radius: number): void {
+        const body = this.makeBody(mesh)
+        const colliderDesc = RAPIER.ColliderDesc.ball(radius)
+            .setRestitution(0.1)
+            .setFriction(0.6);
+
+        this.world.createCollider(colliderDesc, body)
+        this._meshBodyPairs.push({
+            body, 
+            mesh
+        })
     }
 
-    step(): void {
+    public addCone(mesh: THREE.Mesh, halfHeight: number, radius: number): void {
+        const body = this.makeBody(mesh)
+        const colliderDesc = RAPIER.ColliderDesc.cone(halfHeight, radius)
+            .setRestitution(0.0)
+            .setFriction(0.8);
+
+        this.world.createCollider(colliderDesc, body);
+
+        this._meshBodyPairs.push({
+            body,
+            mesh
+        })
+    }
+
+    public get meshBodyPairs(): MeshBodyPair[] {
+        return this._meshBodyPairs
+    }
+
+    public step(): void {
         this.world.step()
-        for (const { body, mesh } of this.tracked) {
-            const t = body.translation()
-            const r = body.rotation()
-            mesh.position.set(t.x, t.y, t.z)
-            mesh.quaternion.set(r.x, r.y, r.z, r.w)
+        for (const meshBodyPair of this._meshBodyPairs) {
+            // sync them
+            const position = meshBodyPair.body.translation()
+            const rotation = meshBodyPair.body.rotation()
+
+            meshBodyPair.mesh.position.set(position.x, position.y, position.z)
+            meshBodyPair.mesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w)
         }
     }
 }

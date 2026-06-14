@@ -102,6 +102,10 @@ export class PingPongFluidMaterial extends THREE.ShaderMaterial {
                 uTexture:           { value: null },  // updated every tick -> current sim frame
                 uRefraction:        { value: null },  // set by ThreeScene after refraction pass
                 uSurface:           { value: null },  // foam/surface texture, set by ThreeScene
+                // Top-down render of objects: 1 where above water, 0 where below.
+                // Edge detection in the display shader finds the waterline ring.
+                // Works for any mesh shape — no CPU shape math needed.
+                uFoamMask:          { value: null },
                 uResolution:        { value: new THREE.Vector2(resolution, resolution) },
                 uDisplacementScale: { value: 0.35 },
                 uTime:              { value: 0 },
@@ -120,15 +124,34 @@ export class PingPongFluidMaterial extends THREE.ShaderMaterial {
 
         // Sim uniforms are separate from the display uniforms above.
         // They live on the internal sim ShaderMaterial, not on `this`.
+
+        const splashes = Array.from({ length: MAX_SPLASHES }).map(() => new THREE.Vector3())
+
         this._uniforms = {
-            uCurrent:        { value: this._buffers[1].texture },
-            uPrevious:       { value: this._buffers[0].texture },
-            uMousePos:       { value: new THREE.Vector2() },
-            uMouseDown:      { value: 0 },
-            uResolution:     { value: new THREE.Vector2(resolution, resolution) },
-            uTime:           { value: 0 },
-            uObjSplashes:    { value: Array.from({ length: MAX_SPLASHES }, () => new THREE.Vector3()) },
-            uObjSplashCount: { value: 0 },
+            uCurrent: {
+                value: this._buffers[1].texture
+            },
+            uPrevious: {
+                value: this._buffers[0].texture 
+            },
+            uMousePos: {
+                value: new THREE.Vector2() 
+            },
+            uMouseDown: {
+                value: 0
+            },
+            uResolution: {
+                value: new THREE.Vector2(resolution, resolution) 
+            },
+            uTime: {
+                value: 0 
+            },
+            uObjSplashes: {
+                value: splashes
+            },
+            uObjSplashCount: {
+                value: 0 
+            },
         }
 
         // Fullscreen quad in clip space (-1..1). The ortho camera looks at it
