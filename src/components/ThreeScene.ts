@@ -9,6 +9,7 @@ import { PhysicsWorld }    from './PhysicsWorld'
 import { FoamPass, FOAM_LAYER } from './FoamPass'
 import { WaterSurface }    from './WaterSurface'
 import { Tank }            from './Tank'
+import { DebugViewer }    from './DebugViewer'
 import type { useUiStore } from '../stores/ui'
 
 export class ThreeScene {
@@ -22,6 +23,7 @@ export class ThreeScene {
 
     private water:    WaterSurface
     private foam:     FoamPass
+    private debug:    DebugViewer
     private physics:  PhysicsWorld | null = null
     private orbit:    InstanceType<typeof OrbitControls> | null = null
 
@@ -63,7 +65,9 @@ export class ThreeScene {
         this.scene.add(this.water.mesh)
 
         this.foam = new FoamPass()
-        this.water.setFoamMask(this.foam.texture)
+        this.water.setFoamTextures(this.foam.aboveTexture, this.foam.belowTexture)
+
+        this.debug = new DebugViewer()
 
         this.spawnInitialObjects()
 
@@ -153,6 +157,10 @@ export class ThreeScene {
         this.water.setMouse(this.ndcMouse, this.raycaster, this.camera, this.mouseDown)
         this.water.tick(this.renderer, t)
         this.foam.render(this.scene, this.renderer)
+        this.debug.add('above',      this.foam.aboveRT,       this.renderer)
+        this.debug.add('below',      this.foam.belowRT,       this.renderer)
+        this.debug.add('wave',       this.water.waveRT,       this.renderer)
+        this.debug.add('refraction', this.water.refractionRT, this.renderer)
         this.water.renderRefraction(this.scene, this.camera, this.renderer)
 
         this.renderer.setRenderTarget(null)

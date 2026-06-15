@@ -1,59 +1,61 @@
 import * as THREE from 'three'
 import { getRenderTarget } from './helpers'
-import foamVert from '../shaders/foam.vert.glsl'
-import foamFrag from '../shaders/foam.frag.glsl'
+import foamVert  from '../shaders/foam.vert.glsl'
+import aboveFrag from '../shaders/foam_above.frag.glsl'
+import belowFrag from '../shaders/foam_below.frag.glsl'
 
 export const FOAM_LAYER = 1
 
-/**
- * Top-down render pass that produces a two-channel straddle mask.
- * R accumulates above-water fragments, G accumulates below-water fragments.
- * A texel where both R > 0 and G > 0 means geometry crosses y=0 at that XZ position —
- * i.e. the waterline. Edge detection on that region in the display shader gives the foam ring.
- * Works for any mesh shape; just call mesh.layers.enable(FOAM_LAYER) to include it.
- */
-export class FoamPass {
-    private target:   THREE.WebGLRenderTarget
-    private orthoCamera:   THREE.OrthographicCamera
-    private foamShaderMaterial: THREE.ShaderMaterial
+const MAT = (frag: string) => new THREE.ShaderMaterial({
+    vertexShader:   foamVert,
+    fragmentShader: frag,
+    side:       THREE.DoubleSide
+})
 
-    get texture(): THREE.Texture {
-        return this.target.texture
-    }
+export class FoamPass {
+    private aboveTarget: THREE.WebGLRenderTarget
+    private belowTarget: THREE.WebGLRenderTarget
+    private camera:      THREE.OrthographicCamera
+    private aboveMat:    THREE.ShaderMaterial
+    private belowMat:    THREE.ShaderMaterial
+
+    get aboveTexture(): THREE.Texture          { return this.aboveTarget.texture }
+    get belowTexture(): THREE.Texture          { return this.belowTarget.texture }
+    get aboveRT(): THREE.WebGLRenderTarget     { return this.aboveTarget }
+    get belowRT(): THREE.WebGLRenderTarget     { return this.belowTarget }
 
     constructor() {
-        this.target = getRenderTarget(256, 256)
+        this.aboveTarget = getRenderTarget(256, 256)
+        this.belowTarget = getRenderTarget(256, 256)
 
-        // Top-down ortho camera covering the 2x2 water plane.
-        // up=(0,0,-1) aligns the texture v-axis with the water UV mapping.
-        
-        this.orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10)
-        this.orthoCamera.position.set(0, 5, 0)
-        this.orthoCamera.up.set(0, 0, -1)
-        this.orthoCamera.lookAt(0, 0, 0)
-        this.orthoCamera.layers.set(FOAM_LAYER)
+        this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10)
+        this.camera.position.set(0, 5, 0)
+        this.camera.up.set(0, 0, -1)
+        this.camera.lookAt(0, 0, 0)
+        this.camera.layers.set(FOAM_LAYER)
 
-        this.foamShaderMaterial = new THREE.ShaderMaterial({
-            vertexShader: foamVert,
-            fragmentShader: foamFrag,
-            side: THREE.DoubleSide,
-            blending: THREE.AdditiveBlending,
-            depthTest: false,
-            depthWrite: false,
-        })
+        this.aboveMat = MAT(aboveFrag)
+        this.belowMat = MAT(belowFrag)
     }
 
-    render(scene: THREE.Scene, renderer: THREE.WebGLRenderer): void {
-        renderer.setRenderTarget(this.target)
+    private pass(scene: THREE.Scene, renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget, mat: THREE.ShaderMaterial): void {
+        renderer.setRenderTarget(target)
         renderer.setClearColor(0x000000, 1)
         renderer.clear()
-        scene.overrideMaterial = this.foamShaderMaterial
-        renderer.render(scene, this.orthoCamera)
+        scene.overrideMaterial = mat
+        renderer.render(scene, this.camera)
         scene.overrideMaterial = null
     }
 
+    render(scene: THREE.Scene, renderer: THREE.WebGLRenderer): void {
+        this.pass(scene, renderer, this.aboveTarget, this.aboveMat)
+        this.pass(scene, renderer, this.belowTarget, this.belowMat)
+    }
+
     dispose(): void {
-        this.target.dispose()
-        this.foamShaderMaterial.dispose()
+        this.aboveTarget.dispose()
+        this.belowTarget.dispose()
+        this.aboveMat.dispose()
+        this.belowMat.dispose()
     }
 }

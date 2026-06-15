@@ -16,6 +16,9 @@ export class WaterSurface {
     private refractionTarget: THREE.WebGLRenderTarget
     private mousePos = new THREE.Vector2()
 
+    get waveRT():       THREE.WebGLRenderTarget { return this.material.currentSimRT }
+    get refractionRT(): THREE.WebGLRenderTarget { return this.refractionTarget }
+
     constructor(renderer: THREE.WebGLRenderer) {
         this.material = new PingPongFluidMaterial(SIM_SIZE)
         this.material.init(renderer)
@@ -32,8 +35,9 @@ export class WaterSurface {
         this.mesh.rotation.x = -Math.PI / 2
     }
 
-    public setFoamMask(texture: THREE.Texture): void {
-        this.material.uniforms.uFoamMask.value = texture
+    public setFoamTextures(above: THREE.Texture, below: THREE.Texture): void {
+        this.material.uniforms.uFoamAbove.value = above
+        this.material.uniforms.uFoamBelow.value = below
     }
 
     public setMouse(ndcMouse: THREE.Vector2, raycaster: THREE.Raycaster, camera: THREE.Camera, down: number): void {

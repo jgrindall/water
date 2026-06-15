@@ -81,6 +81,10 @@ export class PingPongFluidMaterial extends THREE.ShaderMaterial {
     private _buffers: THREE.WebGLRenderTarget[]
     private _currentIndex = 0
 
+    get currentSimRT(): THREE.WebGLRenderTarget {
+        return this._buffers[(this._currentIndex + 2) % 3]
+    }
+
     // A private fullscreen quad + ortho camera rendered into one of the
     // _buffers each frame. The caller never sees this scene.
     private _scene: THREE.Scene
@@ -105,7 +109,8 @@ export class PingPongFluidMaterial extends THREE.ShaderMaterial {
                 // Top-down render of objects: 1 where above water, 0 where below.
                 // Edge detection in the display shader finds the waterline ring.
                 // Works for any mesh shape — no CPU shape math needed.
-                uFoamMask:          { value: null },
+                uFoamAbove:         { value: null },
+                uFoamBelow:         { value: null },
                 uResolution:        { value: new THREE.Vector2(resolution, resolution) },
                 uDisplacementScale: { value: 0.35 },
                 uTime:              { value: 0 },

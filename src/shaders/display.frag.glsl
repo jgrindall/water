@@ -1,7 +1,8 @@
 uniform sampler2D uTexture;
 uniform sampler2D uRefraction;
 uniform sampler2D uSurface;
-uniform sampler2D uFoamMask;    // top-down above/below water mask (1=above, 0=below)
+uniform sampler2D uFoamAbove;   // white where geometry is above water (worldY > 0)
+uniform sampler2D uFoamBelow;   // white where geometry is below water (worldY < 0)
 uniform vec2 uResolution;
 uniform float uTime;
 varying vec2 vUv;
@@ -10,29 +11,17 @@ varying vec4 vClipPos;
 #include "includes/normal.glsl"
 #include "includes/caustic.glsl"
 
-// Sample the straddle value at a UV: > 0 only where geometry crosses y=0.
-// R = above-water fragment count, G = below-water. Both > 0 → waterline cross-section.
-float sampleStraddle(vec2 uv) {
-    vec2 rg = texture2D(uFoamMask, uv).rg;
-    return min(rg.r, rg.g);
+
+
+float straddle(vec2 uv) {
+    return min(texture2D(uFoamAbove, uv).r, texture2D(uFoamBelow, uv).r);
 }
 
-// 3x3 Sobel edge detection on the straddle disk.
-// The edge of the disk is the projected waterline ring — correct for any shape, any height.
-// foamUV is displaced by wave normals so the ring ripples with the surface.
-float foamEdge(vec2 foamUV) {
-    vec2 px = 1.0 / vec2(256.0);
-    float tl = sampleStraddle(foamUV + vec2(-px.x,  px.y));
-    float tc = sampleStraddle(foamUV + vec2( 0.0,   px.y));
-    float tr = sampleStraddle(foamUV + vec2( px.x,  px.y));
-    float ml = sampleStraddle(foamUV + vec2(-px.x,  0.0 ));
-    float mr = sampleStraddle(foamUV + vec2( px.x,  0.0 ));
-    float bl = sampleStraddle(foamUV + vec2(-px.x, -px.y));
-    float bc = sampleStraddle(foamUV + vec2( 0.0,  -px.y));
-    float br = sampleStraddle(foamUV + vec2( px.x, -px.y));
-    float gx = -tl - 2.0*ml - bl + tr + 2.0*mr + br;
-    float gy = -tl - 2.0*tc - tr + bl + 2.0*bc + br;
-    return clamp(length(vec2(gx, gy)) * 3.0, 0.0, 1.0);
+float straddleDilated(vec2 uv, float d) {
+    return max(max(straddle(uv + vec2( d,  0)),
+                   straddle(uv + vec2(-d,  0))),
+               max(straddle(uv + vec2( 0,  d)),
+                   straddle(uv + vec2( 0, -d))));
 }
 
 void main() {
@@ -74,7 +63,10 @@ void main() {
     // Offset the sample UV by the surface normal so the ring is displaced by waves —
     // the foam appears to drift and ripple with the water surface motion.
     vec2 foamUV = vUv + N.xy * 0.025;
-    float foam = foamEdge(foamUV);
+    // Dilate the straddle disk by taking the max over a small radius.
+    // Increase `d` to make the foam thicker.
+    // straddle > 0 only where geometry crosses y=0 (the waterline cross-section).
+    float foam = step(0.01, straddleDilated(foamUV, 2.0 / 256.0));
     col = mix(col, vec3(0.95, 0.97, 1.0), foam * 0.22);
 
     // Specular drives opacity up toward 1 at highlights; base water is semi-transparent
