@@ -13,6 +13,10 @@
 </template>
 
 <script setup lang="ts">
+
+//https://3dtextures.me/2016/05/21/tiles-006/
+
+
 import { ref, onMounted } from 'vue'
 import { ThreeScene }     from './ThreeScene'
 import { useUiStore }     from '../stores/ui'

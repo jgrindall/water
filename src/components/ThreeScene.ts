@@ -38,6 +38,8 @@ export class ThreeScene {
         this.renderer.setClearColor(0x000000, 0)
         this.renderer.setSize(window.innerWidth, window.innerHeight)
         this.renderer.setAnimationLoop(this.animate.bind(this))
+        this.renderer.shadowMap.enabled = true
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
 
         this.scene  = new THREE.Scene()
         this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000)
@@ -56,8 +58,15 @@ export class ThreeScene {
         cam.add(this.camera.position, 'z', -5, 5, 0.01).onChange(() => this.camera.lookAt(0, 0, 0))
         cam.open()
 
-        const dirLight = new THREE.DirectionalLight(0xffffff, 2)
-        dirLight.position.set(5, 5, 5)
+        const dirLight = new THREE.DirectionalLight(0xffffff, 2.5)
+        dirLight.position.set(2, 3, 5)
+        dirLight.castShadow = true
+        dirLight.shadow.camera.near = 0.5
+        dirLight.shadow.camera.far  = 20
+        dirLight.shadow.camera.left = dirLight.shadow.camera.bottom = -2
+        dirLight.shadow.camera.right = dirLight.shadow.camera.top   =  2
+        dirLight.shadow.mapSize.set(1024, 1024)
+        dirLight.shadow.intensity = 0.3
         this.scene.add(dirLight)
         this.scene.add(new THREE.AmbientLight(0xffffff, 0.333))
 
@@ -87,7 +96,7 @@ export class ThreeScene {
     async initPhysics(): Promise<void> {
         this.physics = await PhysicsWorld.create()
 
-        new Tank(this.scene, this.renderer, this.physics, this.gui)
+        new Tank(this.scene, this.physics, this.gui)
 
         const [sphere, cone] = this.scene.children.filter(c => c.userData.isFloating) as THREE.Mesh[]
         if (sphere) this.physics.addSphere(sphere, 0.2)
@@ -115,12 +124,15 @@ export class ThreeScene {
     }
 
     private makeMesh(isCone: boolean, color: number): THREE.Mesh {
-        return new THREE.Mesh(
+        const mesh = new THREE.Mesh(
             isCone
                 ? new THREE.ConeGeometry(0.2, 0.5, 32)
                 : new THREE.SphereGeometry(0.2, 32, 32),
             new THREE.MeshStandardMaterial({ color })
         )
+        mesh.castShadow    = true
+        mesh.receiveShadow = true
+        return mesh
     }
 
     private addToScene(mesh: THREE.Mesh): void {
@@ -157,11 +169,11 @@ export class ThreeScene {
         this.water.setMouse(this.ndcMouse, this.raycaster, this.camera, this.mouseDown)
         this.water.tick(this.renderer, t)
         this.foam.render(this.scene, this.renderer)
+        this.water.renderRefraction(this.scene, this.camera, this.renderer)
         this.debug.add('above',      this.foam.aboveRT,       this.renderer)
         this.debug.add('below',      this.foam.belowRT,       this.renderer)
         this.debug.add('wave',       this.water.waveRT,       this.renderer)
         this.debug.add('refraction', this.water.refractionRT, this.renderer)
-        this.water.renderRefraction(this.scene, this.camera, this.renderer)
 
         this.renderer.setRenderTarget(null)
         this.renderer.render(this.scene, this.camera)

@@ -49,11 +49,15 @@ export class WaterSurface {
         this.material.setMouse(this.mousePos.x, this.mousePos.y, down)
     }
 
+    private underwaterClip = [new THREE.Plane(new THREE.Vector3(0, -1, 0), 0)]
+
     public renderRefraction(scene: THREE.Scene, camera: THREE.Camera, renderer: THREE.WebGLRenderer): void {
-        this.mesh.visible = false
+        this.mesh.visible        = false
+        renderer.clippingPlanes  = this.underwaterClip
         renderer.setRenderTarget(this.refractionTarget)
         renderer.render(scene, camera)
-        this.mesh.visible = true
+        renderer.clippingPlanes  = []
+        this.mesh.visible        = true
     }
 
     public tick(renderer: THREE.WebGLRenderer, time: number): void {

@@ -5,7 +5,15 @@
       "Bash(xargs ls)",
       "Bash(npx tsc *)",
       "Bash(npm install *)",
-      "Bash(npm list *)"
+      "Bash(npm list *)",
+      "Bash(npx --yes @gltf-transform/cli optimize --texture-compress none public/assets/tank.glb public/assets/tank_stripped.glb)",
+      "Bash(npx --yes @gltf-transform/cli strip public/assets/tank.glb public/assets/tank_stripped.glb)",
+      "Bash(convert Tiles_006_COLOR.jpg -resize 512x512 Tiles_006_COLOR_512.jpg)",
+      "Bash(convert Tiles_006_NRM.jpg -resize 256x256 Tiles_006_NRM_256.png)",
+      "Bash(convert Tiles_006_DISP.jpg -resize 256x256 Tiles_006_DISP_256.png)",
+      "Bash(node -e \"require\\('sharp'\\)\")",
+      "Bash(node -e \"const fs=require\\('fs'\\); console.log\\(Object.keys\\(require\\('/home/john/water/node_modules/vite-plugin-glsl/package.json'\\)\\)\\)\")",
+      "Bash(node -e ' *)"
     ]
   }
 }

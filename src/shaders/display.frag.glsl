@@ -33,15 +33,15 @@ void main() {
 
     // Screen-space UV from clip position, distorted by surface normal
     vec2 screenUV = (vClipPos.xy / vClipPos.w) * 0.5 + 0.5;
-    vec2 distorted = clamp(screenUV + N.xy * 0.06, 0.001, 0.999);
+    vec2 distorted = clamp(screenUV + N.xy * 0.12, 0.001, 0.999);
     vec4 refractionSample = texture2D(uRefraction, distorted);
 
     // Start with pool blue as the base — refraction adds detail, can't make it grey
     vec3 poolBlue = vec3(0.0, 0.48, 0.82);
     vec3 bgColor  = poolBlue;
 
-    // Blend refracted scene on top as subtle depth/colour variation
-    bgColor = mix(bgColor, refractionSample.rgb, refractionSample.a * 0.25);
+    // Blend refracted (underwater-only) scene — more weight so submerged objects show through
+    bgColor = mix(bgColor, refractionSample.rgb, refractionSample.a * 0.6);
 
     // Caustics — kept subtle
     float c = caustic(vUv + N.xy * 0.3, uTime);
@@ -70,6 +70,6 @@ void main() {
     col = mix(col, vec3(0.95, 0.97, 1.0), foam * 0.22);
 
     // Specular drives opacity up toward 1 at highlights; base water is semi-transparent
-    float alpha = 0.6 + spec * 0.4;
+    float alpha = 1.0 + spec * 0.5;
     gl_FragColor = vec4(col, alpha);
 }
