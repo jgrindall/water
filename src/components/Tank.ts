@@ -46,8 +46,10 @@ export class Tank {
 
         const mat = new THREE.MeshStandardMaterial({
             map:         colorTex,
+            displacementMap: load('Tiles_006_DISP_256.png'),
+            displacementScale: 0.015,
             normalMap:   load('Tiles_006_NRM_256.png'),
-            normalScale: new THREE.Vector2(0.5, 0.5),
+            normalScale: new THREE.Vector2(2, 2),
             roughness:   1,
             metalness:   0,
             side:        THREE.DoubleSide,
@@ -56,8 +58,10 @@ export class Tank {
 
         new GLTFLoader().load('/assets/tank.glb', (gltf: any) => {
             gltf.scene.traverse((child: any) => {
-                if (!child.isMesh) return
-                child.material     = mat
+                if (!child.isMesh){
+                    return
+                }
+                child.material = mat
                 child.receiveShadow = true
             })
             scene.add(gltf.scene)
