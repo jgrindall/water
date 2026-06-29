@@ -34,8 +34,9 @@ void main() {
     float laplacian = top + right + bottom + left - 4.0 * cur;
     float h = 2.0 * cur - prev + 0.5 * laplacian;
 
-    // Attenuate: nudge h back toward neutral (0.5) each frame to drain energy
-    h = (h - 0.5) * 0.975 + 0.5;
+    // Attenuate: stronger damping near edges to absorb wall reflections
+    float edge = smoothstep(0.0, 0.08, min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y)));
+    h = (h - 0.5) * mix(0.85, 0.975, edge) + 0.5;
 
     // Wind: two additive sines that each oscillate clearly around 0
     h += getWind(vUv);

@@ -25,8 +25,8 @@ export class FoamPass {
     get belowRT(): THREE.WebGLRenderTarget     { return this.belowTarget }
 
     constructor() {
-        this.aboveTarget = getRenderTarget(256, 256)
-        this.belowTarget = getRenderTarget(256, 256)
+        this.aboveTarget = getRenderTarget(512, 512)
+        this.belowTarget = getRenderTarget(512, 512)
 
         this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 10)
         this.camera.position.set(0, 5, 0)

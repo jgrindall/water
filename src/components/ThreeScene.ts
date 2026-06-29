@@ -6,10 +6,11 @@ import Stats               from 'three/examples/jsm/libs/stats.module'
 import * as dat            from 'dat.gui'
 import { watch }           from 'vue'
 import { PhysicsWorld }    from './PhysicsWorld'
-import { FoamPass, FOAM_LAYER } from './FoamPass'
+import { FoamPass } from './FoamPass'
 import { WaterSurface }    from './WaterSurface'
 import { Tank }            from './Tank'
 import { DebugViewer }    from './DebugViewer'
+import { ObjectSpawner }  from './ObjectSpawner'
 import type { useUiStore } from '../stores/ui'
 
 export class ThreeScene {
@@ -24,6 +25,7 @@ export class ThreeScene {
     private water:    WaterSurface
     private foam:     FoamPass
     private debug:    DebugViewer
+    private spawner:  ObjectSpawner
     private physics:  PhysicsWorld | null = null
     private orbit:    InstanceType<typeof OrbitControls> | null = null
 
@@ -59,13 +61,13 @@ export class ThreeScene {
         cam.open()
 
         const dirLight = new THREE.DirectionalLight(0xffffff, 2.5)
-        dirLight.position.set(2, 3, 5)
+        dirLight.position.set(-6, 3, 5)
         dirLight.castShadow = true
         dirLight.shadow.camera.near = 0.5
         dirLight.shadow.camera.far  = 20
         dirLight.shadow.camera.left = dirLight.shadow.camera.bottom = -2
         dirLight.shadow.camera.right = dirLight.shadow.camera.top   =  2
-        dirLight.shadow.mapSize.set(1024, 1024)
+        dirLight.shadow.mapSize.set(512, 512)
         dirLight.shadow.intensity = 0.3
         this.scene.add(dirLight)
         this.scene.add(new THREE.AmbientLight(0xffffff, 0.333))
@@ -76,7 +78,8 @@ export class ThreeScene {
         this.foam = new FoamPass()
         this.water.setFoamTextures(this.foam.aboveTexture, this.foam.belowTexture)
 
-        this.debug = new DebugViewer()
+        this.debug   = new DebugViewer()
+        this.spawner = new ObjectSpawner(this.scene)
 
         this.spawnInitialObjects()
 
@@ -90,7 +93,6 @@ export class ThreeScene {
         })
         window.addEventListener('mousedown', () => { this.mouseDown = 1 })
         window.addEventListener('mouseup',   () => { this.mouseDown = 0 })
-        window.addEventListener('click',     this.onCanvasClick.bind(this))
     }
 
     async initPhysics(): Promise<void> {
@@ -104,59 +106,15 @@ export class ThreeScene {
     }
 
     private spawnInitialObjects(): void {
-        const sphere = this.makeMesh(false, 0x990044)
-        sphere.position.set(0, 1.0, 0)
-        this.addToScene(sphere)
-
-        const cone = this.makeMesh(true, 0x009900)
-        cone.position.set(0.5, 1.2, 0)
-        this.addToScene(cone)
+        this.spawner.spawnInitial(false, 0x990044, new THREE.Vector3(0, 1.0, 0))
+        this.spawner.spawnInitial(true,  0x009900, new THREE.Vector3(0.5, 1.2, 0))
     }
 
     private dropObject(): void {
         if (!this.physics) return
-        const isCone = Math.random() < 0.5
-        const mesh   = this.makeMesh(isCone, Math.random() * 0xffffff)
-        mesh.position.set((Math.random() - 0.5) * 0.8, 1.5, (Math.random() - 0.5) * 0.8)
-        this.addToScene(mesh)
-        if (isCone) this.physics.addCone(mesh, 0.25, 0.2)
-        else        this.physics.addSphere(mesh, 0.2)
-    }
-
-    private makeMesh(isCone: boolean, color: number): THREE.Mesh {
-        const mesh = new THREE.Mesh(
-            isCone
-                ? new THREE.ConeGeometry(0.2, 0.5, 32)
-                : new THREE.SphereGeometry(0.2, 32, 32),
-            new THREE.MeshStandardMaterial({ color })
-        )
-        mesh.castShadow    = true
-        mesh.receiveShadow = true
-        return mesh
-    }
-
-    private addToScene(mesh: THREE.Mesh): void {
-        mesh.layers.enable(FOAM_LAYER)
-        mesh.userData.isFloating = true
-        this.scene.add(mesh)
-    }
-
-    private onCanvasClick(e: MouseEvent): void {
-        if (!this.physics) return
-        const ndc = new THREE.Vector2(
-             (e.clientX / window.innerWidth)  * 2 - 1,
-            -(e.clientY / window.innerHeight) * 2 + 1
-        )
-        this.raycaster.setFromCamera(ndc, this.camera)
-        const hits = this.raycaster.intersectObject(this.water.mesh)
-        if (hits.length === 0) return
-
-        const isCone = Math.random() < 0.5
-        const mesh   = this.makeMesh(isCone, Math.random() * 0xffffff)
-        mesh.position.set(hits[0].point.x, 1.5, hits[0].point.z)
-        this.addToScene(mesh)
-        if (isCone) this.physics.addCone(mesh, 0.25, 0.2)
-        else        this.physics.addSphere(mesh, 0.2)
+        const x = (Math.random() - 0.5) * 0.8
+        const z = (Math.random() - 0.5) * 0.8
+        this.spawner.dropRandom(x, z, this.physics)
     }
 
     private animate(): void {
@@ -166,7 +124,7 @@ export class ThreeScene {
 
         this.physics?.step()
         this.orbit?.update()
-        this.water.setMouse(this.ndcMouse, this.raycaster, this.camera, this.mouseDown)
+        this.water.setMouse(this.ndcMouse, this.raycaster, this.camera, this.orbit?.enabled ? 0 : this.mouseDown)
         this.water.tick(this.renderer, t)
         this.foam.render(this.scene, this.renderer)
         this.water.renderRefraction(this.scene, this.camera, this.renderer)
