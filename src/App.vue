@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import ThreeScene from './components/ThreeScene.vue'
+import PingPongScene from './pingpong/PingPongScene.vue'
+import NavierStokesScene from './navierstokes/NavierStokesScene.vue'
 </script>
 
 <template>
-  <ThreeScene />
+  <NavierStokesScene />
 </template>

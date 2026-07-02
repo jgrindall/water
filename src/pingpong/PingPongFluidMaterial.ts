@@ -40,10 +40,10 @@
  */
 
 import * as THREE from 'three'
-import simVertexShader       from '../shaders/vertex.glsl'
-import simFragmentShader     from '../shaders/fragment.glsl'
-import displayVertexShader   from '../shaders/display.vert.glsl'
-import displayFragmentShader from '../shaders/display.frag.glsl'
+import simVertexShader       from './shaders/vertex.glsl'
+import simFragmentShader     from './shaders/fragment.glsl'
+import displayVertexShader   from './shaders/display.vert.glsl'
+import displayFragmentShader from './shaders/display.frag.glsl'
 import { getBufferTexture }  from './helpers'
 
 const MAX_SPLASHES = 4

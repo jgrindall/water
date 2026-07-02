@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { getRenderTarget } from './helpers'
-import foamVert  from '../shaders/foam.vert.glsl'
-import aboveFrag from '../shaders/foam_above.frag.glsl'
-import belowFrag from '../shaders/foam_below.frag.glsl'
+import foamVert  from './shaders/foam.vert.glsl'
+import aboveFrag from './shaders/foam_above.frag.glsl'
+import belowFrag from './shaders/foam_below.frag.glsl'
 
 export const FOAM_LAYER = 1
 

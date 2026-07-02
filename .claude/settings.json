@@ -13,7 +13,11 @@
       "Bash(convert Tiles_006_DISP.jpg -resize 256x256 Tiles_006_DISP_256.png)",
       "Bash(node -e \"require\\('sharp'\\)\")",
       "Bash(node -e \"const fs=require\\('fs'\\); console.log\\(Object.keys\\(require\\('/home/john/water/node_modules/vite-plugin-glsl/package.json'\\)\\)\\)\")",
-      "Bash(node -e ' *)"
+      "Bash(node -e ' *)",
+      "Bash(gh repo *)",
+      "WebFetch(domain:github.com)",
+      "Bash(npx vue-tsc *)",
+      "Bash(emcc --version)"
     ]
   }
 }

@@ -11,9 +11,9 @@ import { WaterSurface }    from './WaterSurface'
 import { Tank }            from './Tank'
 import { DebugViewer }    from './DebugViewer'
 import { ObjectSpawner }  from './ObjectSpawner'
-import type { useUiStore } from '../stores/ui'
+import type { useUiStore } from './stores/ui'
 
-export class ThreeScene {
+export class PingPongScene {
     private renderer:  THREE.WebGLRenderer
     private scene:     THREE.Scene
     private camera:    THREE.PerspectiveCamera
