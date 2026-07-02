@@ -53,6 +53,29 @@ export class Tank {
             side:        THREE.DoubleSide,
         })
 
+        // Visible floor — the physics floor collider (setupPhysics below) has no matching
+        // visual mesh, so the tank bottom just showed the WebGL clear color (looked black).
+        // Own texture instances (not `mat`) so the tiling repeat can differ from the walls'.
+        const floorColorTex = load('Tiles_006_COLOR_512.jpg')
+        floorColorTex.colorSpace = THREE.SRGBColorSpace
+        floorColorTex.repeat.set(4, 4)
+        const floorNormalTex = load('Tiles_006_NRM_256.png')
+        floorNormalTex.repeat.set(4, 4)
+        const floorMat = new THREE.MeshStandardMaterial({
+            map:         floorColorTex,
+            normalMap:   floorNormalTex,
+            normalScale: new THREE.Vector2(2, 2),
+            roughness:   1,
+            metalness:   0,
+        })
+        const floor = new THREE.Mesh(
+            new THREE.PlaneGeometry(TANK.outerHalf * 2, TANK.outerHalf * 2),
+            floorMat,
+        )
+        floor.rotation.x = -Math.PI / 2
+        floor.position.y = TANK.floorY + TANK.floorHalfH
+        floor.receiveShadow = true
+        scene.add(floor)
 
         new GLTFLoader().load('/assets/tank.glb', (gltf: any) => {
             gltf.scene.traverse((child: any) => {

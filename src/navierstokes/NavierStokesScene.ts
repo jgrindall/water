@@ -53,11 +53,14 @@ export class NavierStokesScene {
         this.orbit.enabled = false
         watch(() => ui.orbitEnabled, (v) => { this.orbit.enabled = v })
 
+        // Lower/more grazing angle than before (was y=3, quite overhead) — raking light
+        // across the surface makes height-map bumps read as real 3D shape via shading,
+        // instead of the flat "ink drawing" look a steep top-down light gives.
         const dirLight = new THREE.DirectionalLight(0xffffff, 2.5)
-        dirLight.position.set(-6, 3, 5)
+        dirLight.position.set(-3, 1.4, 2.5)
         dirLight.castShadow = true
         this.scene.add(dirLight)
-        this.scene.add(new THREE.AmbientLight(0xffffff, 0.4))
+        this.scene.add(new THREE.AmbientLight(0xffffff, 0.25))
 
         this.water = new NavierStokesWater()
         this.scene.add(this.water.mesh)
@@ -65,8 +68,17 @@ export class NavierStokesScene {
 
         // Camera sits above the fluid surface, looks straight down
         // rotation.x = -PI/2: local -Z → world -Y (downward), local +Y → world -Z (up in image)
-        this.footprintCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 20)
-        this.footprintCamera.position.set(0, 10, 0)
+        // near/far are clipped to a thin slab around the waterline (world Y = 0) so only the
+        // slice of an object actually near the surface registers a footprint — not its full
+        // silhouette. Must be smaller than the spawned objects' own extent (~0.15 half-height)
+        // to actually cut through them, not just loosely bound them — otherwise a cone still
+        // renders its whole base circle because none of it gets clipped away.
+        const CAMERA_Y = 10
+        const WATERLINE_BAND = 0.05
+        this.footprintCamera = new THREE.OrthographicCamera(
+            -1, 1, 1, -1, CAMERA_Y - WATERLINE_BAND, CAMERA_Y + WATERLINE_BAND
+        )
+        this.footprintCamera.position.set(0, CAMERA_Y, 0)
         this.footprintCamera.rotation.x = -Math.PI / 2
 
         this.footprintTarget = new THREE.WebGLRenderTarget(FLUID_N, FLUID_N)

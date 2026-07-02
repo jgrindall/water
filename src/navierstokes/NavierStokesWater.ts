@@ -5,6 +5,11 @@ export const FLUID_N = 128
 const N = FLUID_N
 const WORLD_HALF = 1.0
 const DENSITY_CONTRAST = 12  // density hovers close to 0.5 — amplify around the midpoint so changes are visible
+const HEIGHT_SCALE = 0.3     // max height deviation from neutral in world units
+const BASE_OPACITY = 0.85    // opacity at neutral density
+const OPACITY_RANGE = 0.4    // +/- swing from BASE_OPACITY at full amplified deviation
+const MIN_OPACITY = 0.3
+const MAX_OPACITY = 0.98
 
 type Pair = { mesh: THREE.Object3D }
 
@@ -22,22 +27,26 @@ export class NavierStokesWater {
             timeStep: 0.1,
             iterations: 8,
             diffusionSpeed: 0,
-            viscosity: 0.02,
-            velocityDamping: 0.035,
-            densityRecovery: 0.002,
+            viscosity: 0.002,
+            velocityDamping: 0.015,
+            densityRecovery: 0.02,
             densityProvider: { getAt: () => 0.5 },
         })
 
-        // N×N segments → (N+1)×(N+1) vertices, flat — density is shown via vertex color, not height
+        // N×N segments → (N+1)×(N+1) vertices. Density drives height, color, and opacity together.
         this.geometry = new THREE.PlaneGeometry(WORLD_HALF * 2, WORLD_HALF * 2, N, N)
         const vertexCount = (N + 1) * (N + 1)
-        this.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3))
+        // itemSize 4 (RGBA) — three.js reads the 4th channel as per-vertex alpha automatically.
+        this.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(vertexCount * 4), 4))
 
         const mat = new THREE.MeshStandardMaterial({
             vertexColors: true,
-            roughness: 0.55,
+            color: 0x5c9bd6,   // blue tint — vertex colors multiply against this instead of white
+            roughness: 0.3,    // lower than before so bumps catch sharper specular highlights
             metalness: 0.0,
             side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 1,        // per-vertex alpha (below) drives real opacity, not a flat constant
         })
 
         this.mesh = new THREE.Mesh(this.geometry, mat)
@@ -97,7 +106,10 @@ export class NavierStokesWater {
         this.solver.velocityStep()
         this.solver.densityStep()
 
-        // Push density → vertex color (flat plane, no height displacement)
+        // Push density → vertex height, color, and opacity — all driven off the same amplified,
+        // clamped deviation so a "bulge" looks, shades, and reads as more custard piled up, and
+        // a carved trough looks, shades, and reads as thinned-out fluid you can see the floor through.
+        const pos   = this.geometry.attributes.position as THREE.BufferAttribute
         const color = this.geometry.attributes.color as THREE.BufferAttribute
         let minD = 1, maxD = 0
         for (let row = 0; row <= N; row++) {
@@ -107,11 +119,19 @@ export class NavierStokesWater {
                 const d  = this.solver.getDensityAt(gi, gj)
                 minD = Math.min(minD, d)
                 maxD = Math.max(maxD, d)
-                const c = Math.min(1, Math.max(0, 0.5 + (d - 0.5) * DENSITY_CONTRAST))
-                color.setXYZ(row * (N + 1) + col, c, c, c)
+                const vertexIndex = row * (N + 1) + col
+
+                const amplified = Math.min(1, Math.max(-1, (d - 0.5) * DENSITY_CONTRAST))
+                pos.setZ(vertexIndex, amplified * HEIGHT_SCALE)
+
+                const c = 0.5 + amplified * 0.5
+                const alpha = Math.min(MAX_OPACITY, Math.max(MIN_OPACITY, BASE_OPACITY + amplified * OPACITY_RANGE))
+                color.setXYZW(vertexIndex, c, c, c, alpha)
             }
         }
+        pos.needsUpdate = true
         color.needsUpdate = true
+        this.geometry.computeVertexNormals()
 
         if (this.logFrame++ % 60 === 0) {
             console.log(`density min=${minD.toFixed(3)} max=${maxD.toFixed(3)}`)

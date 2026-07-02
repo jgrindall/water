@@ -17,7 +17,11 @@
       "Bash(gh repo *)",
       "WebFetch(domain:github.com)",
       "Bash(npx vue-tsc *)",
-      "Bash(emcc --version)"
+      "Bash(emcc --version)",
+      "Bash(git -C /home/john/water show HEAD:src/components/ObjectSpawner.ts)",
+      "Bash(git ls-tree *)",
+      "Bash(git -C /home/john/water show HEAD:src/components/FoamPass.ts)",
+      "Bash(git -C /home/john/water log --oneline -- '**/FoamPass.ts')"
     ]
   }
 }
