@@ -6,6 +6,7 @@ import Stats             from 'three/examples/jsm/libs/stats.module'
 import { watch }         from 'vue'
 import { PhysicsWorld }  from './PhysicsWorld'
 import { Tank }          from './Tank'
+import { ObjectSpawner } from './ObjectSpawner'
 import { NavierStokesWater, FLUID_N } from './NavierStokesWater'
 import type { useUiStore }   from './stores/ui'
 
@@ -19,6 +20,7 @@ export class NavierStokesScene {
 
     private water:    NavierStokesWater
     private physics:  PhysicsWorld | null = null
+    private spawner:  ObjectSpawner
 
     // Top-down ortho pass — renders only physics objects to get their fluid footprint
     private footprintScene  = new THREE.Scene()
@@ -59,6 +61,7 @@ export class NavierStokesScene {
 
         this.water = new NavierStokesWater()
         this.scene.add(this.water.mesh)
+        this.spawner = new ObjectSpawner(this.scene)
 
         // Camera sits above the fluid surface, looks straight down
         // rotation.x = -PI/2: local -Z → world -Y (downward), local +Y → world -Z (up in image)
@@ -101,7 +104,10 @@ export class NavierStokesScene {
     }
 
     private dropObject(): void {
-        // placeholder — wire up ObjectSpawner here when ready
+        if (!this.physics) return
+        const x = (Math.random() - 0.5) * 1.2
+        const z = (Math.random() - 0.5) * 1.2
+        this.spawner.dropRandom(x, z, this.physics)
     }
 
     private syncFootprintMeshes(): void {
@@ -124,14 +130,10 @@ export class NavierStokesScene {
         }
     }
 
-    private animate(): void {
-        this.stats.update()
-        this.timer.update()
-        this.physics?.step()
-
-        // Footprint pass: render physics objects top-down → read back → feed to solver
-        // Clear alpha must be 0 here (unlike the opaque main canvas) so empty cells
-        // read back as alpha=0 and only actual objects register as "present".
+    // Render physics objects top-down into footprintTarget, read the pixels back, and
+    // feed them to the water solver. Clear alpha must be 0 here (unlike the opaque main
+    // canvas) so empty cells read back as alpha=0 and only actual objects register as "present".
+    private renderFootprint(): void {
         this.syncFootprintMeshes()
         this.renderer.setRenderTarget(this.footprintTarget)
         this.renderer.setClearAlpha(0)
@@ -143,6 +145,14 @@ export class NavierStokesScene {
         this.renderer.setRenderTarget(null)
         this.renderer.setClearAlpha(1)
         this.water.applyFootprint(this.footprintBuffer, FLUID_N, FLUID_N)
+    }
+
+    private animate(): void {
+        this.stats.update()
+        this.timer.update()
+        this.physics?.step()
+
+        this.renderFootprint()
 
         if (this.physics) this.water.tick(this.physics.meshBodyPairs)
         this.orbit.update()

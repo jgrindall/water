@@ -14,13 +14,13 @@ export class FluidSolver {
     private iterations: number;
 
     private cellCount: number = 0;
-    private tmp: number[] | null = null;
-    private u: number[] = [];
-    private v: number[] = [];
-    private uOld: number[] = [];
-    private vOld: number[] = [];
-    private density: number[] = [];
-    private densityOld: number[] = [];
+    private tmp: Float64Array | null = null;
+    private u: Float64Array = new Float64Array(0);
+    private v: Float64Array = new Float64Array(0);
+    private uOld: Float64Array = new Float64Array(0);
+    private vOld: Float64Array = new Float64Array(0);
+    private density: Float64Array = new Float64Array(0);
+    private densityOld: Float64Array = new Float64Array(0);
     private diffusionSpeed: number = 0;
     private viscosity: number = 0;
     private velocityDamping: number = 0;
@@ -52,14 +52,14 @@ export class FluidSolver {
         this.cellCount = (this.size + 2) * (this.size + 2);
 
         // Values for current simulation step
-        this.u = new Array(this.cellCount); // Velocity x
-        this.v = new Array(this.cellCount); // Velocity y
-        this.density = new Array(this.cellCount); // Density
+        this.u = new Float64Array(this.cellCount); // Velocity x
+        this.v = new Float64Array(this.cellCount); // Velocity y
+        this.density = new Float64Array(this.cellCount); // Density
 
         // Values from the last simulation step
-        this.uOld = new Array(this.cellCount);
-        this.vOld = new Array(this.cellCount);
-        this.densityOld = new Array(this.cellCount);
+        this.uOld = new Float64Array(this.cellCount);
+        this.vOld = new Float64Array(this.cellCount);
+        this.densityOld = new Float64Array(this.cellCount);
 
         this.dt0 = this.timeStep * this.size;
         this.h = 1.0 / this.size;
@@ -275,7 +275,7 @@ export class FluidSolver {
      * @param s {Array<Number>}
      * @private
      */
-    protected addSource(x: number[], s: number[]): void {
+    protected addSource(x: Float64Array, s: Float64Array): void {
         for (let i = 0; i < this.cellCount; i++) {
             x[i] += s[i] * this.timeStep;
         }
@@ -289,7 +289,7 @@ export class FluidSolver {
      * @param x0 {Array<Number>}
      * @private
      */
-    protected diffuse(b: number, x: number[], x0: number[], d: number = 0): void {
+    protected diffuse(b: number, x: Float64Array, x0: Float64Array, d: number = 0): void {
         this.linearSolve(b, x, x0, d, 1.0 + 4 * d);
     }
 
@@ -336,7 +336,7 @@ export class FluidSolver {
      * @param v {Array<Number>}
      * @private
      */
-    protected advect(b: number, d: number[], d0: number[], u: number[], v: number[]): void {
+    protected advect(b: number, d: Float64Array, d0: Float64Array, u: Float64Array, v: Float64Array): void {
         const dt0 = this.dt0;
         for (let i = 1; i <= this.size; i++) {
             for (let j = 1; j <= this.size; j++) {
@@ -388,7 +388,7 @@ export class FluidSolver {
      * @param div {Array<Number>}
      * @private
      */
-    protected project(u: number[], v: number[], p: number[], div: number[]): void {
+    protected project(u: Float64Array, v: Float64Array, p: Float64Array, div: Float64Array): void {
         // Calculate the gradient field
 
         const halfH = this.halfH;
@@ -443,7 +443,7 @@ export class FluidSolver {
      * @param c {Number}
      * @private
      */
-    protected linearSolve(b: number, x: number[], x0: number[], a: number, c: number): void {
+    protected linearSolve(b: number, x: Float64Array, x0: Float64Array, a: number, c: number): void {
         const invC = 1 / c;
 
         for (let k = 0; k < this.iterations; k++) {
@@ -475,7 +475,7 @@ export class FluidSolver {
      * @param x {Array<Number>}
      * @private
      */
-    protected setBoundary(b: number, x: number[]): void {
+    protected setBoundary(b: number, x: Float64Array): void {
         for (let i = 1; i <= this.size; i++) {
             x[this.getArrayIndex(0, i)] =
                 b === FluidSolver.BOUNDARY_LEFT_RIGHT

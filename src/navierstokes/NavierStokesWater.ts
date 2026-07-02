@@ -48,14 +48,16 @@ export class NavierStokesWater {
 
     // buffer: RGBA Uint8Array from readRenderTargetPixels (OpenGL origin = bottom-left)
     // w/h should equal N; pixel → grid mapping mirrors the vertex loop coordinate system
+    // Objects carve a "hole" in the density field where they sit; densityRecovery pulls
+    // it back to background once they move off. No velocity is touched here — an object's
+    // own motion is what drives ripples, via the pairs loop in tick().
     applyFootprint(buffer: Uint8Array, w: number, h: number): void {
         for (let py = 0; py < h; py++) {
             for (let px = 0; px < w; px++) {
                 if (buffer[(py * w + px) * 4 + 3] > 128) {
                     const gi = px + 1          // px=0 → world X=-1 → gi=1
-                    const gj = N - py          // py=0 (GL bottom/+Z) → gj=N
-                    this.solver.updateDensity(gi, gj, 0.5, true)
-                    this.solver.updateVelocity(gi, gj, 0, 0)
+                    const gj = py + 1          // py=0 (GL bottom/+Z) → gj=1, matching the tick() vertex-grid convention
+                    this.solver.updateDensity(gi, gj, 0.15, true)
                 }
             }
         }
